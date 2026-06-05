@@ -1418,7 +1418,7 @@ impl ChatCompletionResponse {
 
         ChatCompletionResponse {
             id: "null".to_string(),
-            object: "text_completion".to_string(),
+            object: "chat.completion".to_string(),
             created: created as i64,
             system_fingerprint: system_fingerprint,
             model: model,
