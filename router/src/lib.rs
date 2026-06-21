@@ -165,6 +165,7 @@ impl PartialEq for AdapterParameters {
 impl Eq for AdapterParameters {}
 
 #[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct GenerateParameters {
     #[serde(default)]
     #[schema(
@@ -329,6 +330,7 @@ fn default_parameters() -> GenerateParameters {
 }
 
 #[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct GenerateRequest {
     #[schema(example = "My name is Olivier and I")]
     pub inputs: String,
@@ -347,6 +349,7 @@ fn default_true() -> bool {
 }
 
 #[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct CompatGenerateRequest {
     #[schema(example = "My name is Olivier and I")]
     pub inputs: String,
@@ -374,6 +377,7 @@ impl From<CompatGenerateRequest> for GenerateRequest {
 }
 
 #[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct TokenizeRequest {
     #[schema(example = "My name is Olivier and I")]
     pub inputs: String,
@@ -665,6 +669,7 @@ impl From<Message> for TextMessage {
 }
 
 #[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 struct ChatCompletionRequest {
     model: String,
     messages: Vec<Message>,
@@ -969,6 +974,7 @@ pub(crate) struct Tool {
 }
 
 #[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 struct CompletionRequest {
     model: String,
     prompt: String,
@@ -1156,6 +1162,7 @@ impl Default for EmbedParameters {
 }
 
 #[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 struct EmbedRequest {
     inputs: String,
     #[serde(default)]
@@ -1211,16 +1218,19 @@ struct CompatEmbedding {
 }
 
 #[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 struct ClassifyRequest {
     inputs: String,
 }
 
 #[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 struct BatchClassifyRequest {
     inputs: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 struct BatchEmbedRequest {
     inputs: Vec<String>,
     #[serde(default)]
