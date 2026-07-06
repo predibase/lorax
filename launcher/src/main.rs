@@ -650,6 +650,17 @@ struct Args {
     #[clap(long, env)]
     disable_sgmv: bool,
 
+    /// RoPE scaling type to use for the model (e.g. "linear", "dynamic").
+    /// Used to extend the context length of the model beyond its original training length.
+    #[clap(long, env)]
+    rope_scaling: Option<String>,
+
+    /// RoPE scaling factor to use for the model.
+    /// Used in conjunction with `--rope-scaling` to extend the context length.
+    /// For example, a factor of 2.0 doubles the effective context length.
+    #[clap(long, env)]
+    rope_factor: Option<f32>,
+
     #[clap(default_value = "0.9", long, env)]
     memory_wiggle_room: f32,
 }
@@ -703,6 +714,8 @@ fn shard_manager(
     embedding_dim: Option<usize>,
     disable_sgmv: bool,
     memory_wiggle_room: f32,
+    rope_scaling: Option<String>,
+    rope_factor: Option<f32>,
 ) {
     // Enter shard-manager tracing span
     let _span = tracing::span!(tracing::Level::INFO, "shard-manager", rank = rank).entered();
@@ -888,6 +901,16 @@ fn shard_manager(
         "MEMORY_WIGGLE_ROOM".into(),
         memory_wiggle_room.to_string().into(),
     ));
+
+    // RoPE scaling
+    if let Some(rope_scaling) = rope_scaling {
+        envs.push(("ROPE_SCALING".into(), rope_scaling.into()));
+    }
+
+    // RoPE factor
+    if let Some(rope_factor) = rope_factor {
+        envs.push(("ROPE_FACTOR".into(), rope_factor.to_string().into()));
+    }
 
     // Safetensors load fast
     envs.push(("SAFETENSORS_FAST_GPU".into(), "1".into()));
@@ -1367,6 +1390,8 @@ fn spawn_shards(
         let embedding_dim = args.embedding_dim;
         let disable_sgmv = args.disable_sgmv;
         let memory_wiggle_room = args.memory_wiggle_room;
+        let rope_scaling = args.rope_scaling.clone();
+        let rope_factor = args.rope_factor;
         thread::spawn(move || {
             shard_manager(
                 model_id,
@@ -1410,6 +1435,8 @@ fn spawn_shards(
                 embedding_dim,
                 disable_sgmv,
                 memory_wiggle_room,
+                rope_scaling,
+                rope_factor,
             )
         });
     }
