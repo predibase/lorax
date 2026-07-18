@@ -1457,7 +1457,7 @@ pub async fn run(
     let arc_tokenizer = tokenizer.clone().map(Arc::new);
 
     // Create state
-    let validation = Validation::new(
+   let validation = Validation::new(
         validation_workers,
         tokenizer,
         config,
@@ -1466,6 +1466,7 @@ pub async fn run(
         max_stop_sequences,
         max_input_length,
         max_total_tokens,
+        speculative_tokens.unwrap_or(0),
     );
     let inference_health = Arc::new(AtomicBool::new(false));
     let health_ext = Health::new(client.clone(), inference_health.clone(), shard_info.clone());
