@@ -24,6 +24,7 @@ pub struct Validation {
     max_stop_sequences: usize,
     max_input_length: usize,
     max_total_tokens: usize,
+    speculative_tokens: usize,
     /// Channel to communicate with the background tokenization task
     sender: Option<mpsc::UnboundedSender<TokenizerRequest>>,
 }
@@ -38,6 +39,7 @@ impl Validation {
         max_stop_sequences: usize,
         max_input_length: usize,
         max_total_tokens: usize,
+        speculative_tokens: usize,
     ) -> Self {
         // If we have a fast tokenizer
         let sender = if let Some(tokenizer) = tokenizer {
@@ -78,6 +80,7 @@ impl Validation {
             max_stop_sequences,
             max_input_length,
             max_total_tokens,
+            speculative_tokens,
         }
     }
 
@@ -139,6 +142,18 @@ impl Validation {
                         max_new_tokens,
                     ));
                 }
+
+                // Validate speculative decoding: max_new_tokens must leave room for speculative tokens
+                if self.speculative_tokens > 0 {
+                    let available_tokens = self.max_total_tokens.saturating_sub(input_length);
+                    if max_new_tokens as usize + self.speculative_tokens > available_tokens {
+                        return Err(ValidationError::MaxNewTokensSpeculative(
+                            available_tokens.saturating_sub(self.speculative_tokens),
+                            self.speculative_tokens,
+                            max_new_tokens,
+                        ));
+                    }
+                }
             }
 
             // Validate InputLength
@@ -184,6 +199,18 @@ impl Validation {
                         self.max_total_tokens - self.max_input_length,
                         max_new_tokens,
                     ));
+                }
+
+                // Validate speculative decoding: max_new_tokens must leave room for speculative tokens
+                if self.speculative_tokens > 0 {
+                    let available_tokens = self.max_total_tokens.saturating_sub(input_length);
+                    if max_new_tokens as usize + self.speculative_tokens > available_tokens {
+                        return Err(ValidationError::MaxNewTokensSpeculative(
+                            available_tokens.saturating_sub(self.speculative_tokens),
+                            self.speculative_tokens,
+                            max_new_tokens,
+                        ));
+                    }
                 }
             }
 
@@ -473,12 +500,6 @@ fn format_from_mimetype(mimetype: &str) -> Option<ImageFormat> {
         "image/gif" => Some(ImageFormat::Gif),
         "image/webp" => Some(ImageFormat::WebP),
         "image/tiff" => Some(ImageFormat::Tiff),
-        // "image/pnm"=>Some(ImageFormat::Pnm),
-        // "image/tga"=>Some(ImageFormat::Tga),
-        // "image/dds"=>Some(ImageFormat::Dds),
-        // "image/bmp"=>Some(ImageFormat::Bmp),
-        // "image/ico"=>Some(ImageFormat::Ico),
-        // "image/x-exr"=>Some(ImageFormat::OpenExr),
         _ => None,
     }
 }
@@ -715,6 +736,8 @@ pub enum ValidationError {
     MaxNewTokens(usize, u32),
     #[error("`inputs` tokens + `max_new_tokens` must be <= {0}. Given: {1} `inputs` tokens and {2} `max_new_tokens`")]
     MaxTotalTokens(usize, usize, u32),
+    #[error("`max_new_tokens` must be <= {0} when speculative decoding is enabled (speculative_tokens={1}). Given: {2}")]
+    MaxNewTokensSpeculative(usize, usize, u32),
     #[error("`inputs` must have less than {0} tokens. Given: {1}")]
     InputLength(usize, usize),
     #[error("`inputs` cannot be empty")]
@@ -771,6 +794,7 @@ mod tests {
             max_stop_sequence,
             max_input_length,
             max_total_tokens,
+            0,
         );
 
         let max_new_tokens = Some(10);
@@ -801,6 +825,7 @@ mod tests {
             max_stop_sequence,
             max_input_length,
             max_total_tokens,
+            0,
         );
 
         let max_new_tokens = Some(10);
@@ -810,6 +835,50 @@ mod tests {
         {
             Err(ValidationError::MaxTotalTokens(5, 1, 10)) => (),
             _ => panic!("Unexpected not max new tokens"),
+        }
+    }
+
+    #[tokio::test]
+    async fn test_validation_speculative_decoding_max_new_tokens() {
+        let tokenizer = Some(get_tokenizer().await);
+        let max_best_of = 2;
+        let max_stop_sequence = 3;
+        let max_input_length = 10;
+        let max_total_tokens = 20;
+        let speculative_tokens = 3;
+        let workers = 1;
+        let config = None;
+        let validation = Validation::new(
+            workers,
+            tokenizer,
+            config,
+            None,
+            max_best_of,
+            max_stop_sequence,
+            max_input_length,
+            max_total_tokens,
+            speculative_tokens,
+        );
+
+        // "Hello" tokenizes to 1 token, so available = 20 - 1 = 19
+        // max_new_tokens=17 + speculative_tokens=3 = 20 > 19, should fail
+        let max_new_tokens = Some(17u32);
+        match validation
+            .validate_input("Hello".to_string(), true, None, max_new_tokens)
+            .await
+        {
+            Err(ValidationError::MaxNewTokensSpeculative(_, 3, 17)) => (),
+            other => panic!("Unexpected result: {:?}", other),
+        }
+
+        // max_new_tokens=16 + speculative_tokens=3 = 19 <= 19, should pass
+        let max_new_tokens = Some(16u32);
+        match validation
+            .validate_input("Hello".to_string(), true, None, max_new_tokens)
+            .await
+        {
+            Ok(_) => (),
+            other => panic!("Unexpected error: {:?}", other),
         }
     }
 
@@ -832,6 +901,7 @@ mod tests {
             max_stop_sequence,
             max_input_length,
             max_total_tokens,
+            0,
         );
         match validation
             .validate(
@@ -879,6 +949,7 @@ mod tests {
             max_stop_sequence,
             max_input_length,
             max_total_tokens,
+            0,
         );
         match validation
             .validate(
