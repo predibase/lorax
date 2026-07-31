@@ -67,7 +67,7 @@ response_with_schema = client.generate(prompt_with_schema, response_format={
     "schema": Character.model_json_schema(),
 })
 
-my_character_with_schema = json.loads(response_with_schema.generated_text)\
+my_character_with_schema = json.loads(response_with_schema.generated_text)
 print(my_character_with_schema)
 # {
 #    "name": "Thorin",
