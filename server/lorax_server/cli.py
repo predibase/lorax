@@ -82,6 +82,15 @@ def serve(
     if otlp_endpoint is not None:
         setup_tracing(shard=os.getenv("RANK", 0), otlp_endpoint=otlp_endpoint)
 
+    # A CNCF ModelPack artifact was already pulled by the download-weights
+    # step, so this only asks llmman where it landed -- no network I/O here.
+    from lorax_server.utils import oci
+
+    if oci.is_oci_ref(model_id):
+        model_id = oci.local_path(model_id)
+        # The extracted checkout is an ordinary local model from here on.
+        source = "local"
+
     # Downgrade enum into str for easier management later on
     quantize = None if quantize is None else quantize.value
     dtype = None if dtype is None else dtype.value
@@ -134,6 +143,16 @@ def download_weights(
         backtrace=True,
         diagnose=False,
     )
+    from lorax_server.utils import oci
+
+    # A CNCF ModelPack artifact is pulled through an llmman daemon and extracted
+    # to a local directory, which the rest of this command treats as a local
+    # model. Adapters keep their own source, which may still be the hub.
+    if oci.is_oci_ref(model_id):
+        model_id = oci.download(model_id)
+        logger.info(f"Fetched OCI model to {model_id}")
+        source = "local"
+
     _download_weights(model_id, revision, extension, auto_convert, source, api_token, embedding_dim)
     if adapter_id:
         # TODO(travis): allow passing in a revision for the adapter ID
